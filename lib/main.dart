@@ -131,6 +131,16 @@ class _SwipeScreenState extends State<SwipeScreen> {
   List<AssetEntity> get _unseen =>
       _images.where((img) => !_seenIds.contains(img.id)).toList();
 
+  void _rescueFromQueue(AssetEntity asset) {
+    setState(() {
+      _deleteQueue.removeWhere((a) => a.id == asset.id);
+      // Also un-mark as seen so it reappears in the swipe stack
+      _seenIds.remove(asset.id);
+      // Adjust index so the deck doesn't skip
+      if (_currentIndex > 0) _currentIndex--;
+    });
+  }
+
   void _goToConfirmation() {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -138,6 +148,7 @@ class _SwipeScreenState extends State<SwipeScreen> {
           deleteQueue: List.from(_deleteQueue),
           onConfirm: _handleConfirm,
           onCancel: () => Navigator.of(context).pop(),
+          onRescue: _rescueFromQueue,
         ),
       ),
     );
@@ -170,12 +181,6 @@ class _SwipeScreenState extends State<SwipeScreen> {
         ),
         actions: [
           // Undo button — only visible when there's history
-          if (_history.isNotEmpty)
-            IconButton(
-              onPressed: _undoLastSwipe,
-              icon: const Icon(Icons.undo, color: Colors.white70),
-              tooltip: 'Undo last swipe',
-            ),
           if (_deleteQueue.isNotEmpty)
             GestureDetector(
               onTap: _goToConfirmation,
@@ -206,11 +211,12 @@ class _SwipeScreenState extends State<SwipeScreen> {
       body: _buildBody(unseen),
       bottomNavigationBar: Container(
         color: const Color(0xFF1A1A2E),
-        padding: EdgeInsets.fromLTRB(40, 16, 40, bottomPadding + 16),
-        child: const Row(
+        padding: EdgeInsets.fromLTRB(24, 12, 24, bottomPadding + 12),
+        child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Row(
+            // ── Delete hint ──────────────────────────────────────
+            const Row(
               children: [
                 Icon(Icons.arrow_back, color: Colors.redAccent),
                 SizedBox(width: 8),
@@ -220,7 +226,49 @@ class _SwipeScreenState extends State<SwipeScreen> {
                 ),
               ],
             ),
-            Row(
+
+            // ── Undo button — center ─────────────────────────────
+            GestureDetector(
+              onTap: _history.isEmpty ? null : _undoLastSwipe,
+              child: AnimatedOpacity(
+                duration: const Duration(milliseconds: 200),
+                opacity: _history.isEmpty ? 0.0 : 1.0,
+                child: Container(
+                  width: 64,
+                  height: 64,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.12),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.2),
+                      width: 1.5,
+                    ),
+                  ),
+                  child: const Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.replay,
+                        color: Colors.lightBlueAccent,
+                        size: 26,
+                      ),
+                      SizedBox(height: 2),
+                      Text(
+                        'undo',
+                        style: TextStyle(
+                          color: Colors.lightBlueAccent,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+
+            // ── Keep hint ────────────────────────────────────────
+            const Row(
               children: [
                 Text(
                   'Keep',
@@ -521,65 +569,76 @@ class _SwipeCardState extends State<SwipeCard>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // ── Info panel above the card ───────────────────────────
-            Container(
+            // ── Metadata tooltip above card, left-aligned ───────────
+            SizedBox(
               width: 320,
-              margin: const EdgeInsets.only(bottom: 10),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.07),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.1),
-                  width: 1,
-                ),
-              ),
-              child: _thumbLoaded
-                  ? Row(
-                      children: [
-                        const Icon(
-                          Icons.calendar_today,
-                          color: Colors.white54,
-                          size: 13,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: _thumbLoaded
+                    ? Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
                         ),
-                        const SizedBox(width: 6),
-                        Text(
-                          '$_dateLabel  $_timeLabel',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
+                        decoration: BoxDecoration(
+                          color: const Color(
+                            0xFF2A2A4A,
+                          ).withValues(alpha: 0.92),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.08),
                           ),
                         ),
-                        const Spacer(),
-                        const Icon(
-                          Icons.folder_outlined,
-                          color: Colors.white54,
-                          size: 13,
-                        ),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          child: Text(
-                            _folderLabel,
-                            style: const TextStyle(
-                              color: Colors.white70,
-                              fontSize: 12,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            // Date & time row
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.calendar_today,
+                                  color: Colors.white54,
+                                  size: 12,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  '$_dateLabel  $_timeLabel',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
                             ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                            const SizedBox(height: 4),
+                            // Folder row
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.folder_outlined,
+                                  color: Colors.white54,
+                                  size: 12,
+                                ),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    _folderLabel,
+                                    style: const TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 12,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
-                      ],
-                    )
-                  : const Center(
-                      child: SizedBox(
-                        height: 16,
-                        width: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white30,
-                        ),
-                      ),
-                    ),
+                      )
+                    : const SizedBox(height: 8),
+              ),
             ),
 
             // ── The card ────────────────────────────────────────────

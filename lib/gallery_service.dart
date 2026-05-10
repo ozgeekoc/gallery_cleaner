@@ -19,41 +19,22 @@ class GalleryService {
 
     if (albums.isEmpty) return [];
 
-    final AssetPathEntity recentAlbum = albums.first;
-    final List<AssetEntity> images = await recentAlbum.getAssetListRange(
-      start: 0,
-      end: 500,
-    );
-
+    final images = await albums.first.getAssetListRange(start: 0, end: 500);
     return images;
   }
 
-  /// Move assets to the Android system trash in ONE batch operation.
-  /// No per-photo dialogs. Photos are recoverable from gallery trash.
-  /// Returns how many were successfully moved.
+  /// Move assets to Android system trash. Safe, reversible from gallery.
+  /// Returns  n = success count
+  /// Returns -1 = Android version too old
+  /// Returns  0 = denied or failed
   static Future<int> moveToTrash(List<AssetEntity> assets) async {
     if (assets.isEmpty) return 0;
-
     try {
-      // Safety check: trash API only works on Android 11+
-      // On older Android, fall back to a warning (no deletion)
       await PhotoManager.editor.android.moveToTrash(assets);
       return assets.length;
     } on UnsupportedError {
-      // Device is on Android 10 or below
-      return -1; // special code meaning "unsupported"
-    } catch (e) {
-      return 0;
-    }
-  }
-
-  /// Restore assets from the Android trash bin back to the gallery.
-  static Future<int> restoreFromTrash(List<AssetEntity> assets) async {
-    if (assets.isEmpty) return 0;
-    try {
-      await PhotoManager.editor.android.moveToTrash(assets);
-      return assets.length;
-    } catch (e) {
+      return -1;
+    } catch (_) {
       return 0;
     }
   }
